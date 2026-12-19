@@ -2,7 +2,7 @@
 
 [![Next.js](https://img.shields.io/badge/Next.js-App%20Router-000)](https://nextjs.org/) [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6)](https://www.typescriptlang.org/) [![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38B2AC)](https://tailwindcss.com/) [![Clerk](https://img.shields.io/badge/Auth-Clerk-6C47FF)](https://clerk.com/) [![Prisma](https://img.shields.io/badge/ORM-Prisma-2D3748)](https://prisma.io/) [![LiveKit](https://img.shields.io/badge/RTC-LiveKit-FF4D4D)](https://livekit.io/) [![UploadThing](https://img.shields.io/badge/Uploads-UploadThing-000)](https://uploadthing.com/)
 
-A minimal, modern foundation for building a Twitch‑like livestreaming app with **Next.js App Router + TypeScript**, **Clerk** for auth, **Prisma** for data, **LiveKit** for real‑time video, **UploadThing** for file uploads, and **Tailwind CSS** for styling.
+A minimal, modern foundation for building a Twitch‑like livestreaming app with **Next.js 14 App Router + TypeScript**, **Clerk** for auth, **Prisma** for data (PostgreSQL), **LiveKit** for real‑time video, **UploadThing** for thumbnails, and **Tailwind CSS** for styling.
 
 ---
 
@@ -10,7 +10,7 @@ A minimal, modern foundation for building a Twitch‑like livestreaming app with
 
 Building a production‑feel livestreaming platform requires stitching together many moving parts—authentication, real‑time video, channel metadata, thumbnails, role‑based access, and a database that plays nicely with server components. Most examples focus on one piece at a time, which makes it hard to see **how the whole stack fits together**.
 
-> This repository provides a **clean, end‑to‑end starting point** showing how to combine these tools into a cohesive app: creators sign in, configure a stream, go live via LiveKit, and viewers open a channel page to watch.
+> This repository provides a **clean, end‑to‑end starting point** showing how to combine these tools into a cohesive app: creators sign in, set up LiveKit stream keys, go live, and viewers open a channel page to watch and chat.
 
 ---
 
@@ -24,39 +24,44 @@ Building a production‑feel livestreaming platform requires stitching together 
 
 ## Feature matrix
 
-| Area      | Creator                              | Viewer                                                |
-| --------- | ------------------------------------ | ----------------------------------------------------- |
-| Auth      | Clerk sign‑in/sign‑up                | Anonymous/Authed viewing supported depending on route |
-| Channels  | Create/update basic channel metadata | Browse/open a channel page                            |
-| Streaming | Publish to LiveKit room/ingress      | Playback from LiveKit room                            |
-| Assets    | UploadThing for thumbnails/avatars   | View rendered thumbnails                              |
-| Data      | Prisma models & migrations           | –                                                     |
-| UI        | Tailwind starter components          | Responsive channel/watch pages                        |
+| Area      | Creator                                                       | Viewer                                                          |
+| --------- | ------------------------------------------------------------- | --------------------------------------------------------------- |
+| Auth      | Clerk sign‑in/sign‑up (webhook syncs users to the database)   | Home and search are public; sign in to watch channels           |
+| Discovery | –                                                             | Recommended streams sidebar and search                          |
+| Channels  | Dashboard: stream title, thumbnail, and chat settings         | Channel page with stream info and follow button                 |
+| Streaming | LiveKit ingress (RTMP or WHIP) for OBS or another encoder     | Live playback from the LiveKit room                             |
+| Chat      | Enable/disable chat, followers‑only mode, slow mode           | Live chat over LiveKit plus a community list                    |
+| Social    | Community list                                                | Follow/unfollow and block users                                 |
+| Data      | Prisma models: `User`, `Stream`, `Follow`, `Block`            | –                                                               |
+| UI        | Tailwind CSS and Radix‑based UI components                    | Responsive channel/watch pages                                  |
 
-> Scope is intentionally lean so you can extend it (chat, moderation, follows, VODs, analytics, etc.).
+> Scope is intentionally lean so you can extend it (VODs, notifications, analytics, categories, etc.).
 
 ---
 
 ## What’s inside
 
-- **Next.js App Router** with Server Components & Server Actions
-- **Clerk** authentication
-- **Prisma** schema and migrations (DB via `DATABASE_URL`)
-- **LiveKit** client integration for real‑time livestream publish/playback
-- **UploadThing** for file uploads
-- **Tailwind CSS** utility‑first styling
-- Sensible project layout and linting
+- **Next.js App Router** with Server Components and Server Actions
+- **Clerk** authentication with webhook user sync
+- **Prisma** schema for PostgreSQL (`User`, `Stream`, `Follow`, `Block`)
+- **LiveKit** playback with `@livekit/components-react` and RTMP/WHIP ingress keys for publishing
+- **Live chat** with followers‑only mode and slow mode
+- **Follows, blocking, and a community list**
+- **Search** and a recommended stream sidebar
+- **UploadThing** for stream thumbnails
+- **Tailwind CSS** utility‑first styling and **Zustand** for client state
 
 ### Project structure
 
 ```text
-app/          # Routes (App Router), layouts, pages, server actions
-components/   # Reusable UI components
+actions/      # Server Actions (stream, ingress, follow, block, token, user)
+app/          # Routes (App Router), layouts, pages, API routes, webhooks
+components/   # Reusable UI components (stream player, chat, UI kit)
 hooks/        # Custom React hooks
-lib/          # Server utilities, clients, helpers
-prisma/       # Prisma schema & migrations
-public/       # Static assets (place screenshots here)
-store/        # Client state (e.g., Zustand)
+lib/          # Server utilities, services, Prisma client
+prisma/       # Prisma schema (PostgreSQL)
+public/       # Static assets and screenshots
+store/        # Client state (Zustand)
 ```
 
 ---
@@ -65,11 +70,11 @@ store/        # Client state (e.g., Zustand)
 
 ### 1) Prerequisites
 
-- **Node.js** ≥ 18
-- An SQL database (SQLite/MySQL/Postgres via Prisma)
+- **Node.js** ≥ 18.17
+- A **PostgreSQL** database (for example Neon or a local Postgres server)
 - **Clerk** app (auth)
-- **LiveKit** (Cloud or self‑hosted) for WebRTC/ingress
-- **UploadThing** account (uploads)
+- **LiveKit** (Cloud or self‑hosted) for WebRTC and ingress
+- **UploadThing** account (thumbnails)
 
 ### 2) Clone & install
 
@@ -80,6 +85,8 @@ npm install
 # or pnpm i / yarn / bun i
 ```
 
+`npm install` also runs `prisma generate` through the `postinstall` script.
+
 ### 3) Environment variables
 
 Create `.env` (or `.env.local`) in the project root:
@@ -88,28 +95,40 @@ Create `.env` (or `.env.local`) in the project root:
 # Auth (Clerk)
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
 CLERK_SECRET_KEY=
+CLERK_WEBHOOK_SECRET=
+NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
+NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
+NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/
+NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/
 
-# Database (Prisma)
+# Database (Prisma / PostgreSQL)
 DATABASE_URL=
+DIRECT_URL=
 
 # LiveKit
 NEXT_PUBLIC_LIVEKIT_WS_URL=
+LIVEKIT_API_URL=
 LIVEKIT_API_KEY=
 LIVEKIT_API_SECRET=
 
-# UploadThing
-UPLOADTHING_TOKEN=
+# UploadThing (v6)
+UPLOADTHING_SECRET=
 ```
 
-> **Tip:** Use SQLite locally (simple dev) and Postgres/MySQL in prod.
+> **Tip:** The Prisma schema targets PostgreSQL and uses `DIRECT_URL` for a direct database connection (Neon needs this for migrations/admin commands).
 
-### 4) Prisma init
+### 4) Database setup
 
 ```bash
 npx prisma generate
 npx prisma db push
 # optional: npx prisma studio
 ```
+
+Apply the schema to your database. Then set these webhook URLs:
+
+- **Clerk** → `/api/webhooks/clerk` (syncs Clerk users into the database)
+- **LiveKit** → `/api/webhooks/livekit` (updates stream live status)
 
 ### 5) Run dev server
 
@@ -122,9 +141,11 @@ npm run dev
 
 ## How the streaming flow works
 
-1. **Creator auths** with Clerk → creator‑only screens are available.
-2. **Go Live** sets up a **LiveKit** publish session/ingress; channel/stream state is persisted via **Prisma**.
-3. **Viewer** opens a channel page and connects to the corresponding **LiveKit** room for playback.
+1. **Creator** signs in with Clerk and opens the creator dashboard (`/u/<username>`).
+2. **Keys page**: the creator picks **RTMP** or **WHIP**. The app creates a LiveKit ingress and saves the ingress ID, server URL, and stream key in Prisma.
+3. **Encoder**: the creator copies the server URL and stream key into OBS or another encoder and starts streaming.
+4. **Live status**: LiveKit sends `ingress_started` / `ingress_ended` events to `/api/webhooks/livekit`, and the app updates `isLive`.
+5. **Viewer** signs in, opens `/<username>`, and watches the LiveKit room. Chat appears when the creator enables it.
 
 Exact workflows will vary with your LiveKit deployment (rooms, ingress, keys). Start simple locally, then harden for prod.
 
@@ -138,6 +159,7 @@ Common scripts (see `package.json` for the full list):
 - `build` – production build
 - `start` – run the production server
 - `lint` – lint the codebase
+- `postinstall` – run `prisma generate`
 
 ---
 
@@ -165,12 +187,12 @@ Common scripts (see `package.json` for the full list):
 
 ## Roadmap ideas
 
-- Channel pages (about, schedule, VOD placeholders)
-- Real‑time chat + moderation
-- Follows & notifications
-- Creator dashboard (stream health, title/category, thumbnail management)
-- Access controls (followers‑only chat, slow‑mode, block/ban)
-- Analytics (concurrent viewers, watch time)
+- VODs and past broadcasts
+- Channel about and schedule sections
+- Notifications for followed channels
+- Categories and tags
+- Stream health and viewer analytics
+- More sign-in providers and account settings
 
 Contributions and issues are welcome!
 
@@ -178,9 +200,12 @@ Contributions and issues are welcome!
 
 ## Troubleshooting
 
-- **Prisma in Next.js dev**: Ensure a single Prisma client instance (e.g., `lib/db.ts`) and a valid `DATABASE_URL`.
-- **LiveKit connectivity**: Verify `NEXT_PUBLIC_LIVEKIT_WS_URL` and that your Ingress/Room is reachable from clients (use a tunnel for local testing).
-- **Clerk redirect URLs**: Add local & production URLs in Clerk (including `/sign-in` and `/sign-up`).
+- **Prisma in Next.js dev**: Ensure a single Prisma client instance (`lib/db.ts`) and valid `DATABASE_URL` and `DIRECT_URL` values.
+- **Prisma schema target**: The schema uses `postgresql`; SQLite and MySQL are not supported without changing the schema.
+- **LiveKit connectivity**: Verify `NEXT_PUBLIC_LIVEKIT_WS_URL`, `LIVEKIT_API_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET`. Make sure your ingress/room is reachable from clients (use a tunnel for local testing).
+- **Live status not updating**: Add a LiveKit webhook that points to `/api/webhooks/livekit`.
+- **Clerk redirect URLs**: Add local and production URLs in Clerk (including `/sign-in` and `/sign-up`), and point the Clerk webhook to `/api/webhooks/clerk` with the matching `CLERK_WEBHOOK_SECRET`.
+- **UploadThing errors**: This project uses `uploadthing` v6, so it needs `UPLOADTHING_SECRET` (not the `UPLOADTHING_TOKEN` used by v7).
 
 ---
 
