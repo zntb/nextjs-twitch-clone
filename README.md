@@ -143,9 +143,23 @@ Common scripts (see `package.json` for the full list):
 
 ## Screenshots
 
-![Home](public/screenshots/home.png)
+### Home
 
-![Channel](public/screenshots/channel.png)
+![Home page with recommended live streams](public/screenshots/home.png)
+
+### Search
+
+![Search results for a stream](public/screenshots/search.png)
+
+### Creator dashboard
+
+![Creator dashboard with stream settings and chat](public/screenshots/channel.png)
+
+### Sign in and sign up
+
+![Sign in page](public/screenshots/sign-in.png)
+
+![Sign up page](public/screenshots/sign-up.png)
 
 ---
 
