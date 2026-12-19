@@ -70,7 +70,7 @@ store/        # Client state (Zustand)
 
 ### 1) Prerequisites
 
-- **Node.js** ≥ 18.17
+- **Node.js** 26
 - A **PostgreSQL** database (for example Neon or a local Postgres server)
 - **Clerk** app (auth)
 - **LiveKit** (Cloud or self‑hosted) for WebRTC and ingress
